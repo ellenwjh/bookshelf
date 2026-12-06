@@ -63,7 +63,7 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 #grid:not(.list) .tag.rd3{background:#3B6D11;color:#EAF3DE}
 #grid:not(.list) .tag.rd4{background:#5F5E5A;color:#F1EFE8}
 </style></head><body>
-<h1 id="ttl" title="點一下可修改標題">我的書庫</h1>
+<h1 id="ttl" title="點一下可修改標題">蓉讀</h1>
 <div class="row"><input id="q" type="search" placeholder="搜尋書名、作者、分類"></div>
 <div class="row">
 <select id="fc"><option value="">全部分類</option></select>
@@ -203,15 +203,15 @@ $('#scb').onclick=async()=>{
  (async()=>{while(on){try{const r=await d.detect(v);if(r.length){$('#f_isbn').value=r[0].rawValue;stop();toast('已讀到 ISBN，請補上書名');return}}catch(e){}await new Promise(r=>setTimeout(r,300))}})();
 };
 const T=$('#ttl');
-let shelfTitle='我的書庫';
-function showShelfTitle(value){shelfTitle=value||'我的書庫';if(!T.isContentEditable)T.textContent=shelfTitle;}
+let shelfTitle='蓉讀';
+function showShelfTitle(value){shelfTitle=value||'蓉讀';if(!T.isContentEditable)T.textContent=shelfTitle;}
 T.textContent=shelfTitle;
 T.onclick=()=>{if(!isAdmin||T.isContentEditable)return;T.contentEditable='true';T.focus();getSelection().selectAllChildren(T)};
 T.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();T.blur()}};
 T.onblur=async()=>{
  T.contentEditable='false';
  if(!isAdmin){showShelfTitle(shelfTitle);return}
- const v=T.textContent.trim()||'我的書庫';
+ const v=T.textContent.trim()||'蓉讀';
  T.textContent=shelfTitle;
  if(v===shelfTitle)return;
  const {error}=await sb.from('shelf_settings').update({title:v,updated_at:new Date().toISOString()}).eq('id',1);
@@ -220,11 +220,11 @@ T.onblur=async()=>{
 };
 async function loadShelfTitle(){
  const {data,error}=await sb.from('shelf_settings').select('title').eq('id',1).maybeSingle();
- if(error){console.warn('書庫標題讀取失敗',error.message);showShelfTitle('我的書庫');return}
+ if(error){console.warn('書庫標題讀取失敗',error.message);showShelfTitle('蓉讀');return}
  if(data){showShelfTitle(data.title);return}
  // 尚無雲端標題時，首次由管理者建立，沿用其裝置原本的自訂標題
  if(isAdmin){
-  let initial='我的書庫';
+  let initial='蓉讀';
   try{initial=localStorage.getItem('shelf_title')||initial}catch(e){}
   const {error:insertError}=await sb.from('shelf_settings').insert({id:1,title:initial});
   if(!insertError){showShelfTitle(initial);return}
@@ -233,7 +233,7 @@ async function loadShelfTitle(){
   if(latest){showShelfTitle(latest.title);return}
   toast('標題初始化失敗：'+insertError.message);
  }
- showShelfTitle('我的書庫');
+ showShelfTitle('蓉讀');
 }
 let view='g';try{view=localStorage.getItem('shelf_view')||'g'}catch(e){}
 function setView(v){view=v;try{localStorage.setItem('shelf_view',v)}catch(e){}$('#vg').className=v==='g'?'act':'';$('#vl').className=v==='l'?'act':'';render()}

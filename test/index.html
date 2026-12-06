@@ -200,10 +200,39 @@ $('#scb').onclick=async()=>{
  $('#scanx').onclick=stop;
  (async()=>{while(on){try{const r=await d.detect(v);if(r.length){$('#f_isbn').value=r[0].rawValue;stop();toast('已讀到 ISBN，請補上書名');return}}catch(e){}await new Promise(r=>setTimeout(r,300))}})();
 };
-const T=$('#ttl');try{T.textContent=localStorage.getItem('shelf_title')||'我的書庫'}catch(e){}
+const T=$('#ttl');
+let shelfTitle='我的書庫';
+function showShelfTitle(value){shelfTitle=value||'我的書庫';if(!T.isContentEditable)T.textContent=shelfTitle;}
+T.textContent=shelfTitle;
 T.onclick=()=>{if(!isAdmin||T.isContentEditable)return;T.contentEditable='true';T.focus();getSelection().selectAllChildren(T)};
 T.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();T.blur()}};
-T.onblur=()=>{T.contentEditable='false';if(!isAdmin){T.textContent=localStorage.getItem('shelf_title')||'我的書庫';return}const v=T.textContent.trim()||'我的書庫';T.textContent=v;try{localStorage.setItem('shelf_title',v)}catch(e){}};
+T.onblur=async()=>{
+ T.contentEditable='false';
+ if(!isAdmin){showShelfTitle(shelfTitle);return}
+ const v=T.textContent.trim()||'我的書庫';
+ T.textContent=shelfTitle;
+ if(v===shelfTitle)return;
+ const {error}=await sb.from('shelf_settings').update({title:v,updated_at:new Date().toISOString()}).eq('id',1);
+ if(error){toast('標題同步失敗：'+error.message);showShelfTitle(shelfTitle);return}
+ showShelfTitle(v);toast('標題已同步至所有裝置');
+};
+async function loadShelfTitle(){
+ const {data,error}=await sb.from('shelf_settings').select('title').eq('id',1).maybeSingle();
+ if(error){console.warn('書庫標題讀取失敗',error.message);showShelfTitle('我的書庫');return}
+ if(data){showShelfTitle(data.title);return}
+ // 尚無雲端標題時，首次由管理者建立，沿用其裝置原本的自訂標題
+ if(isAdmin){
+  let initial='我的書庫';
+  try{initial=localStorage.getItem('shelf_title')||initial}catch(e){}
+  const {error:insertError}=await sb.from('shelf_settings').insert({id:1,title:initial});
+  if(!insertError){showShelfTitle(initial);return}
+  // 若另一裝置同時建立，重新讀取雲端版本
+  const {data:latest}=await sb.from('shelf_settings').select('title').eq('id',1).maybeSingle();
+  if(latest){showShelfTitle(latest.title);return}
+  toast('標題初始化失敗：'+insertError.message);
+ }
+ showShelfTitle('我的書庫');
+}
 let view='g';try{view=localStorage.getItem('shelf_view')||'g'}catch(e){}
 function setView(v){view=v;try{localStorage.setItem('shelf_view',v)}catch(e){}$('#vg').className=v==='g'?'act':'';$('#vl').className=v==='l'?'act':'';render()}
 $('#vg').onclick=()=>setView('g');$('#vl').onclick=()=>setView('l');
@@ -224,9 +253,10 @@ async function refreshAdmin(){isAdmin=false;if(session){const {data,error}=await
 async function initCloud(){
  sb=window.supabase.createClient('https://lugwxlonvopljxjhgwgp.supabase.co','sb_publishable_ZVPnd1x2_1L9GCZ1XbfMLA_Luqj9cPI');
  const {data}=await sb.auth.getSession();session=data.session;
- await refreshAdmin();await load();mig();setView(view);
- sb.auth.onAuthStateChange((_e,s)=>{session=s;queueMicrotask(async()=>{await refreshAdmin();await load()})});
+ await refreshAdmin();await loadShelfTitle();await load();mig();setView(view);
+ sb.auth.onAuthStateChange((_e,s)=>{session=s;queueMicrotask(async()=>{await refreshAdmin();await loadShelfTitle();await load()})});
  sb.channel('bookshelf-live').on('postgres_changes',{event:'*',schema:'public',table:'books'},()=>load()).subscribe();
+ sb.channel('shelf-settings-live').on('postgres_changes',{event:'*',schema:'public',table:'shelf_settings'},payload=>{if(payload.new&&payload.new.title&&!T.isContentEditable)showShelfTitle(payload.new.title)}).subscribe();
 }
 
 const supaScript=document.createElement('script');supaScript.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';supaScript.onload=initCloud;supaScript.onerror=()=>toast('Supabase SDK 載入失敗');document.head.appendChild(supaScript);

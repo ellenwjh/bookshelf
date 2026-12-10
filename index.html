@@ -37,7 +37,7 @@ button.act{background:var(--ac);color:var(--bg);border-color:var(--ac)}
 .list .m{grid-column:2;font-size:12px}
 .list .tag{grid-column:2;position:static;background:none;color:var(--mu);padding:0;font-size:11px;border-radius:0}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:5}
-#sheet[hidden],#scan[hidden],#bar[hidden]{display:none}
+#sheet[hidden],#detail[hidden],#scan[hidden],#bar[hidden]{display:none}
 #form{background:var(--bg);width:100%;max-width:720px;max-height:92%;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px))}
 label{display:block;font-size:12px;color:var(--mu);margin:10px 0 3px}
 #form input,#form select{width:100%}
@@ -62,6 +62,18 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 #grid:not(.list) .tag.rd2{background:#185FA5;color:#E6F1FB}
 #grid:not(.list) .tag.rd3{background:#3B6D11;color:#EAF3DE}
 #grid:not(.list) .tag.rd4{background:#5F5E5A;color:#F1EFE8}
+#detail{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:6}
+#detail .detail-card{background:var(--bg);width:100%;max-width:720px;max-height:92%;overflow:auto;border-radius:18px 18px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px))}
+#detail .detail-cover{display:block;width:auto;max-width:150px;max-height:220px;object-fit:contain;margin:0 auto 18px;border-radius:6px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+#detail .detail-title{text-align:center;font-size:19px;font-weight:700;margin:0 0 6px}
+#detail .detail-author{text-align:center;color:var(--mu);margin-bottom:18px}
+#detail .detail-row{padding:9px 0;border-bottom:1px solid var(--bd)}
+#detail .detail-label{font-size:11px;color:var(--mu);margin-bottom:2px}
+#detail .detail-value{white-space:pre-wrap;overflow-wrap:anywhere}
+#detail .detail-close{display:block;margin:18px auto 0;min-width:100px}
+#detail .detail-shop-links{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;margin:18px 0 4px}
+#detail .detail-shop-links a{display:inline-block;color:var(--ac);font-weight:600;text-decoration:none}
+#detail .detail-shop-links a:hover{text-decoration:underline}
 </style></head><body>
 <h1 id="ttl" title="點一下可修改標題">蓉讀</h1>
 <div class="row"><input id="q" type="search" placeholder="搜尋書名、作者、分類"></div>
@@ -69,7 +81,7 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 <select id="fc"><option value="">全部分類</option></select>
 <select id="fr"><option value="">閱讀狀態</option><option>想讀</option><option>讀中</option><option>已讀</option><option>未讀</option></select>
 <select id="fo"><option value="">擁有狀態</option></select>
-<select id="so"><option value="a">依名稱</option><option value="d" selected>依新增日期</option><option value="c">依分類</option><option value="r">依閱讀狀態</option><option value="o">依擁有狀態</option></select>
+<select id="so"><option value="a">依名稱</option><option value="d">依新增日期</option><option value="u" selected>依最後編輯時間</option><option value="c">依分類</option><option value="r">依閱讀狀態</option><option value="o">依擁有狀態</option></select>
 </div>
 <div class="row f"><button class="p" id="add">＋ 新增書籍</button><button id="selb">選取匯出</button><button id="bk">備份</button><button id="rs">還原</button><input type="file" id="imp" accept=".json" hidden></div>
 <div style="display:flex;align-items:center;justify-content:space-between"><div id="cnt" style="font-size:12px;color:var(--mu)"></div><div style="display:flex;gap:4px"><button id="vg" style="padding:4px 10px">▦ 格狀</button><button id="vl" style="padding:4px 10px">☰ 清單</button></div></div>
@@ -89,6 +101,7 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 <label>封面（可拍照或選圖）</label><input type="file" id="f_img" accept="image/*">
 <div class="row" style="margin-top:14px"><button class="p" id="sv">儲存</button><button id="cl">取消</button><button id="del" style="color:#c0392b">刪除</button></div>
 </div></div>
+<div id="detail" hidden><div class="detail-card" role="dialog" aria-modal="true" aria-label="書籍資訊"><div id="detail-content"></div><button class="detail-close" id="detail-close">關閉</button></div></div>
 <div id="ask" hidden><div class="box"><p>內容有更動，是否儲存？</p><div class="row f"><button class="p" id="ay">儲存</button><button id="an">不儲存</button><button id="ac">繼續編輯</button></div></div></div>
 <div id="scan" hidden><video id="vid" playsinline muted></video><div>把條碼對準畫面</div><button id="scanx">關閉</button></div>
 <div id="toast"></div>
@@ -102,6 +115,7 @@ async function save(items=books){
  if(!isAdmin){toast('只有管理者可以修改');return false}
  try{
   for(const b of items){
+   b.updated=Date.now();
    if(b.cover&&b.cover.startsWith('data:')){
     const blob=await (await fetch(b.cover)).blob();
     const path=(b.id||Date.now())+'/'+Date.now()+'.jpg';
@@ -128,7 +142,7 @@ function render(){
  
  let l=books.filter(b=>(!q||[b.title,b.author,b.cat].join(' ').toLowerCase().includes(q))&&(!fc||b.cat===fc)&&(!fr||b.rd===fr)&&(!fo||b.own===fo));
  const ri=x=>{const i=RD.indexOf(x);return i<0?99:i},oi=x=>{const i=OWN.indexOf(x);return i<0?99:i},ci=c=>c?(CATS.indexOf(c)<0?900:CATS.indexOf(c)):1000,nm=(a,b)=>a.title.localeCompare(b.title,'zh-Hant-u-co-zhuyin');
- l.sort(so==='a'?nm:so==='c'?(a,b)=>ci(a.cat)-ci(b.cat)||(ci(a.cat)===900?a.cat.localeCompare(b.cat,'zh-Hant'):0)||nm(a,b):so==='r'?(a,b)=>ri(a.rd)-ri(b.rd)||nm(a,b):so==='o'?(a,b)=>oi(a.own)-oi(b.own)||nm(a,b):(a,b)=>b.added-a.added);
+ l.sort(so==='a'?nm:so==='u'?(a,b)=>(Number(b.updated)||Number(b.added)||0)-(Number(a.updated)||Number(a.added)||0):so==='c'?(a,b)=>ci(a.cat)-ci(b.cat)||(ci(a.cat)===900?a.cat.localeCompare(b.cat,'zh-Hant'):0)||nm(a,b):so==='r'?(a,b)=>ri(a.rd)-ri(b.rd)||nm(a,b):so==='o'?(a,b)=>oi(a.own)-oi(b.own)||nm(a,b):(a,b)=>b.added-a.added);
  const g=$('#grid');g.textContent='';g.className=view==='l'?'list':'';
  $('#cnt').textContent='共 '+l.length+' 本';
  if(!l.length){const e=document.createElement('div');e.className='empty';e.textContent=books.length?'找不到符合的書':'書架還是空的，點「新增書籍」放第一本吧！';g.style.display='block';g.appendChild(e);return}
@@ -141,9 +155,27 @@ function render(){
   const t=document.createElement('div');t.className='t';t.textContent=b.title;d.appendChild(t);
   const m=document.createElement('div');m.className='m';m.textContent=(b.author||'')+(view==='l'&&b.pub?' · '+b.pub:'')+(b.rating?' ★'+b.rating:'');d.appendChild(m);
   if(b.rd){const tg=document.createElement('span');tg.className='tag rd'+(RD.indexOf(b.rd)+1);tg.textContent=b.rd+(view==='l'?[b.own,b.loc].filter(Boolean).map(x=>' · '+x).join(''):'');d.appendChild(tg)}
-  d.onclick=()=>{if(selMode){sel.has(b.id)?sel.delete(b.id):sel.add(b.id);render();bar()}else openForm(b)};
+  d.onclick=()=>{if(selMode&&isAdmin){sel.has(b.id)?sel.delete(b.id):sel.add(b.id);render();bar()}else if(isAdmin)openForm(b);else openBookDetail(b)};
   g.appendChild(d)});
 }
+function openBookDetail(b){
+ const root=$('#detail-content');root.textContent='';
+ if(b.cover){const img=document.createElement('img');img.className='detail-cover';img.alt='《'+b.title+'》封面';img.src=(b.cover.startsWith('http')||b.cover.startsWith('data:'))?b.cover:sb.storage.from('book-covers').getPublicUrl(b.cover).data.publicUrl;root.appendChild(img)}
+ const title=document.createElement('div');title.className='detail-title';title.textContent=b.title||'未命名書籍';root.appendChild(title);
+ if(b.author){const author=document.createElement('div');author.className='detail-author';author.textContent=b.author;root.appendChild(author)}
+ const addRow=(label,value)=>{if(value===undefined||value===null||String(value).trim()==='')return;const row=document.createElement('div');row.className='detail-row';const lab=document.createElement('div');lab.className='detail-label';lab.textContent=label;const val=document.createElement('div');val.className='detail-value';val.textContent=String(value);row.append(lab,val);root.appendChild(row)};
+ addRow('ISBN',b.isbn);addRow('出版社',b.pub);addRow('分類',b.cat);addRow('閱讀狀態',b.rd);addRow('擁有狀態',b.own);addRow('書櫃位置',b.loc);
+ if(Number(b.rating)>0)addRow('評分','★'.repeat(Math.max(0,Math.min(5,Math.round(Number(b.rating)))))+' ('+b.rating+'/5)');
+ addRow('簡短心得',b.note);
+ const linkTitle=(b.title||'').replace(/[（(].*?[）)]/g,'').trim()||(b.title||'');
+ const links=document.createElement('div');links.className='detail-shop-links';
+ const es=document.createElement('a');es.className='es';es.target='_blank';es.rel='noopener noreferrer';es.textContent='到誠品書局查看／購買 ↗';es.href='https://www.eslite.com/Search?keyword='+encodeURIComponent(linkTitle);links.appendChild(es);
+ const kobo=document.createElement('a');kobo.className='es';kobo.target='_blank';kobo.rel='noopener noreferrer';kobo.textContent='到 Kobo 查看／購買 ↗';kobo.href='https://www.kobo.com/tw/zh/search?query='+encodeURIComponent(linkTitle);links.appendChild(kobo);
+ root.appendChild(links);
+ $('#detail').hidden=false;
+}
+$('#detail-close').onclick=()=>$('#detail').hidden=true;
+$('#detail').onclick=e=>{if(e.target===$('#detail'))$('#detail').hidden=true};
 function bar(){$('#sc').textContent='已選 '+sel.size+' 本';$('#bar').hidden=!selMode}
 function stars(){const s=$('#stars');s.textContent='';for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent='★';b.className=i<=rating?'on':'';b.onclick=()=>{rating=rating===i?0:i;stars()};s.appendChild(b)}}
 function locv(){}

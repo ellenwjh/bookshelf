@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>我的書庫</title>
+<title>蓉讀</title>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#faf6f0;--cd:#fff;--tx:#2b2620;--mu:#8a8076;--ac:#8c5a3c;--bd:#e6ddd0;color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--cd:#2a251f;--tx:#f1ebe3;--mu:#a89d90;--ac:#d9a77f;--bd:#3d362e;color-scheme:dark}}
@@ -37,7 +37,7 @@ button.act{background:var(--ac);color:var(--bg);border-color:var(--ac)}
 .list .m{grid-column:2;font-size:12px}
 .list .tag{grid-column:2;position:static;background:none;color:var(--mu);padding:0;font-size:11px;border-radius:0}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:5}
-#sheet[hidden],#scan[hidden],#bar[hidden]{display:none}
+#sheet[hidden],#detail[hidden],#scan[hidden],#bar[hidden]{display:none}
 #form{background:var(--bg);width:100%;max-width:720px;max-height:92%;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px))}
 label{display:block;font-size:12px;color:var(--mu);margin:10px 0 3px}
 #form input,#form select{width:100%}
@@ -62,8 +62,17 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 #grid:not(.list) .tag.rd2{background:#185FA5;color:#E6F1FB}
 #grid:not(.list) .tag.rd3{background:#3B6D11;color:#EAF3DE}
 #grid:not(.list) .tag.rd4{background:#5F5E5A;color:#F1EFE8}
+#detail{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:6}
+#detail .detail-card{background:var(--bg);width:100%;max-width:720px;max-height:92%;overflow:auto;border-radius:18px 18px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px))}
+#detail .detail-cover{display:block;width:auto;max-width:150px;max-height:220px;object-fit:contain;margin:0 auto 18px;border-radius:6px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+#detail .detail-title{text-align:center;font-size:19px;font-weight:700;margin:0 0 6px}
+#detail .detail-author{text-align:center;color:var(--mu);margin-bottom:18px}
+#detail .detail-row{padding:9px 0;border-bottom:1px solid var(--bd)}
+#detail .detail-label{font-size:11px;color:var(--mu);margin-bottom:2px}
+#detail .detail-value{white-space:pre-wrap;overflow-wrap:anywhere}
+#detail .detail-close{display:block;margin:18px auto 0;min-width:100px}
 </style></head><body>
-<h1 id="ttl" title="點一下可修改標題">我的書庫</h1>
+<h1 id="ttl" title="點一下可修改標題">蓉讀</h1>
 <div class="row"><input id="q" type="search" placeholder="搜尋書名、作者、分類"></div>
 <div class="row">
 <select id="fc"><option value="">全部分類</option></select>
@@ -89,6 +98,7 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 <label>封面（可拍照或選圖）</label><input type="file" id="f_img" accept="image/*">
 <div class="row" style="margin-top:14px"><button class="p" id="sv">儲存</button><button id="cl">取消</button><button id="del" style="color:#c0392b">刪除</button></div>
 </div></div>
+<div id="detail" hidden><div class="detail-card" role="dialog" aria-modal="true" aria-label="書籍資訊"><div id="detail-content"></div><button class="detail-close" id="detail-close">關閉</button></div></div>
 <div id="ask" hidden><div class="box"><p>內容有更動，是否儲存？</p><div class="row f"><button class="p" id="ay">儲存</button><button id="an">不儲存</button><button id="ac">繼續編輯</button></div></div></div>
 <div id="scan" hidden><video id="vid" playsinline muted></video><div>把條碼對準畫面</div><button id="scanx">關閉</button></div>
 <div id="toast"></div>
@@ -141,9 +151,22 @@ function render(){
   const t=document.createElement('div');t.className='t';t.textContent=b.title;d.appendChild(t);
   const m=document.createElement('div');m.className='m';m.textContent=(b.author||'')+(view==='l'&&b.pub?' · '+b.pub:'')+(b.rating?' ★'+b.rating:'');d.appendChild(m);
   if(b.rd){const tg=document.createElement('span');tg.className='tag rd'+(RD.indexOf(b.rd)+1);tg.textContent=b.rd+(view==='l'?[b.own,b.loc].filter(Boolean).map(x=>' · '+x).join(''):'');d.appendChild(tg)}
-  d.onclick=()=>{if(selMode){sel.has(b.id)?sel.delete(b.id):sel.add(b.id);render();bar()}else openForm(b)};
+  d.onclick=()=>{if(selMode&&isAdmin){sel.has(b.id)?sel.delete(b.id):sel.add(b.id);render();bar()}else if(isAdmin)openForm(b);else openBookDetail(b)};
   g.appendChild(d)});
 }
+function openBookDetail(b){
+ const root=$('#detail-content');root.textContent='';
+ if(b.cover){const img=document.createElement('img');img.className='detail-cover';img.alt='《'+b.title+'》封面';img.src=(b.cover.startsWith('http')||b.cover.startsWith('data:'))?b.cover:sb.storage.from('book-covers').getPublicUrl(b.cover).data.publicUrl;root.appendChild(img)}
+ const title=document.createElement('div');title.className='detail-title';title.textContent=b.title||'未命名書籍';root.appendChild(title);
+ if(b.author){const author=document.createElement('div');author.className='detail-author';author.textContent=b.author;root.appendChild(author)}
+ const addRow=(label,value)=>{if(value===undefined||value===null||String(value).trim()==='')return;const row=document.createElement('div');row.className='detail-row';const lab=document.createElement('div');lab.className='detail-label';lab.textContent=label;const val=document.createElement('div');val.className='detail-value';val.textContent=String(value);row.append(lab,val);root.appendChild(row)};
+ addRow('ISBN',b.isbn);addRow('出版社',b.pub);addRow('分類',b.cat);addRow('閱讀狀態',b.rd);addRow('擁有狀態',b.own);addRow('書櫃位置',b.loc);
+ if(Number(b.rating)>0)addRow('評分','★'.repeat(Math.max(0,Math.min(5,Math.round(Number(b.rating)))))+' ('+b.rating+'/5)');
+ addRow('簡短心得',b.note);
+ $('#detail').hidden=false;
+}
+$('#detail-close').onclick=()=>$('#detail').hidden=true;
+$('#detail').onclick=e=>{if(e.target===$('#detail'))$('#detail').hidden=true};
 function bar(){$('#sc').textContent='已選 '+sel.size+' 本';$('#bar').hidden=!selMode}
 function stars(){const s=$('#stars');s.textContent='';for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent='★';b.className=i<=rating?'on':'';b.onclick=()=>{rating=rating===i?0:i;stars()};s.appendChild(b)}}
 function locv(){}
@@ -203,15 +226,15 @@ $('#scb').onclick=async()=>{
  (async()=>{while(on){try{const r=await d.detect(v);if(r.length){$('#f_isbn').value=r[0].rawValue;stop();toast('已讀到 ISBN，請補上書名');return}}catch(e){}await new Promise(r=>setTimeout(r,300))}})();
 };
 const T=$('#ttl');
-let shelfTitle='我的書庫';
-function showShelfTitle(value){shelfTitle=value||'我的書庫';if(!T.isContentEditable)T.textContent=shelfTitle;}
+let shelfTitle='蓉讀';
+function showShelfTitle(value){shelfTitle=value||'蓉讀';if(!T.isContentEditable)T.textContent=shelfTitle;}
 T.textContent=shelfTitle;
 T.onclick=()=>{if(!isAdmin||T.isContentEditable)return;T.contentEditable='true';T.focus();getSelection().selectAllChildren(T)};
 T.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();T.blur()}};
 T.onblur=async()=>{
  T.contentEditable='false';
  if(!isAdmin){showShelfTitle(shelfTitle);return}
- const v=T.textContent.trim()||'我的書庫';
+ const v=T.textContent.trim()||'蓉讀';
  T.textContent=shelfTitle;
  if(v===shelfTitle)return;
  const {error}=await sb.from('shelf_settings').update({title:v,updated_at:new Date().toISOString()}).eq('id',1);
@@ -220,11 +243,11 @@ T.onblur=async()=>{
 };
 async function loadShelfTitle(){
  const {data,error}=await sb.from('shelf_settings').select('title').eq('id',1).maybeSingle();
- if(error){console.warn('書庫標題讀取失敗',error.message);showShelfTitle('我的書庫');return}
+ if(error){console.warn('書庫標題讀取失敗',error.message);showShelfTitle('蓉讀');return}
  if(data){showShelfTitle(data.title);return}
  // 尚無雲端標題時，首次由管理者建立，沿用其裝置原本的自訂標題
  if(isAdmin){
-  let initial='我的書庫';
+  let initial='蓉讀';
   try{initial=localStorage.getItem('shelf_title')||initial}catch(e){}
   const {error:insertError}=await sb.from('shelf_settings').insert({id:1,title:initial});
   if(!insertError){showShelfTitle(initial);return}
@@ -233,7 +256,7 @@ async function loadShelfTitle(){
   if(latest){showShelfTitle(latest.title);return}
   toast('標題初始化失敗：'+insertError.message);
  }
- showShelfTitle('我的書庫');
+ showShelfTitle('蓉讀');
 }
 let view='g';try{view=localStorage.getItem('shelf_view')||'g'}catch(e){}
 function setView(v){view=v;try{localStorage.setItem('shelf_view',v)}catch(e){}$('#vg').className=v==='g'?'act':'';$('#vl').className=v==='l'?'act':'';render()}

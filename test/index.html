@@ -71,6 +71,9 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 #detail .detail-label{font-size:11px;color:var(--mu);margin-bottom:2px}
 #detail .detail-value{white-space:pre-wrap;overflow-wrap:anywhere}
 #detail .detail-close{display:block;margin:18px auto 0;min-width:100px}
+#detail .detail-shop-links{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;margin:18px 0 4px}
+#detail .detail-shop-links a{display:inline-block;color:var(--ac);font-weight:600;text-decoration:none}
+#detail .detail-shop-links a:hover{text-decoration:underline}
 </style></head><body>
 <h1 id="ttl" title="點一下可修改標題">蓉讀</h1>
 <div class="row"><input id="q" type="search" placeholder="搜尋書名、作者、分類"></div>
@@ -163,6 +166,11 @@ function openBookDetail(b){
  addRow('ISBN',b.isbn);addRow('出版社',b.pub);addRow('分類',b.cat);addRow('閱讀狀態',b.rd);addRow('擁有狀態',b.own);addRow('書櫃位置',b.loc);
  if(Number(b.rating)>0)addRow('評分','★'.repeat(Math.max(0,Math.min(5,Math.round(Number(b.rating)))))+' ('+b.rating+'/5)');
  addRow('簡短心得',b.note);
+ const linkTitle=(b.title||'').replace(/[（(].*?[）)]/g,'').trim()||(b.title||'');
+ const links=document.createElement('div');links.className='detail-shop-links';
+ const es=document.createElement('a');es.className='es';es.target='_blank';es.rel='noopener noreferrer';es.textContent='到誠品書局查看／購買 ↗';es.href='https://www.eslite.com/Search?keyword='+encodeURIComponent(linkTitle);links.appendChild(es);
+ const kobo=document.createElement('a');kobo.className='es';kobo.target='_blank';kobo.rel='noopener noreferrer';kobo.textContent='到 Kobo 查看／購買 ↗';kobo.href='https://www.kobo.com/tw/zh/search?query='+encodeURIComponent(linkTitle);links.appendChild(kobo);
+ root.appendChild(links);
  $('#detail').hidden=false;
 }
 $('#detail-close').onclick=()=>$('#detail').hidden=true;

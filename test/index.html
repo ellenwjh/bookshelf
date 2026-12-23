@@ -17,6 +17,7 @@ button.p{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .row>*{flex:1;min-width:0}
 .row.f>button{flex:none}
+#loadstate{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 10px;color:var(--mu);font-size:13px;text-align:center}#loadstate[hidden]{display:none}#loadstate button{font-size:12px;padding:5px 10px}
 #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
 @media(min-width:560px){#grid{grid-template-columns:repeat(4,1fr)}}
 .bk{cursor:pointer;position:relative}
@@ -85,6 +86,7 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 </div>
 <div class="row f"><button class="p" id="add">＋ 新增書籍</button><button id="selb">選取匯出</button><button id="bk">備份</button><button id="rs">還原</button><input type="file" id="imp" accept=".json" hidden></div>
 <div style="display:flex;align-items:center;justify-content:space-between"><div id="cnt" style="font-size:12px;color:var(--mu)"></div><div style="display:flex;gap:4px"><button id="vg" style="padding:4px 10px">▦ 格狀</button><button id="vl" style="padding:4px 10px">☰ 清單</button></div></div>
+<div id="loadstate"><span id="loadmsg">正在載入書籍…</span><button id="retryload" hidden>重新載入</button></div>
 <div id="grid"></div>
 <div id="bar" hidden><span id="sc"></span><button id="all">全選</button><button class="p" id="xl">匯出 Excel</button><button id="cx">取消</button></div>
 <div id="sheet" hidden><div id="form">
@@ -110,7 +112,24 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 const OWN=['未購','已購實體書','已購電子書','圖書館借閱中','圖書館預約中','圖書館已還書','已出'],RD=['想讀','讀中','已讀','未讀'];
 const $=s=>document.querySelector(s);
 let books=[],sel=new Set(),selMode=false,cur=null,rating=0,cover='',visibleBooks=[];
-async function load(){const {data,error}=await sb.from('books').select('*').order('added',{ascending:false});if(error){toast('讀取失敗：'+error.message);books=[]}else{books=data||[]}render()}
+let booksLoaded=false,loadingBooks=false,loadError='',loadRequest=0;
+function setLoadState(message,showRetry=false){const box=$('#loadstate');$('#loadmsg').textContent=message;$('#retryload').hidden=!showRetry;box.hidden=!message}
+async function load(){
+ const request=++loadRequest;loadingBooks=true;loadError='';setLoadState(booksLoaded?'正在更新書籍…':'正在載入書籍…');
+ try{
+  const {data,error}=await sb.from('books').select('*').order('added',{ascending:false});
+  if(request!==loadRequest)return;
+  if(error)throw error;
+  books=data||[];booksLoaded=true;loadingBooks=false;loadError='';setLoadState('');render();
+ }catch(error){
+  if(request!==loadRequest)return;
+  loadingBooks=false;loadError=error?.message||'未知錯誤';
+  setLoadState(booksLoaded?'更新失敗，暫時保留上次載入的書籍。':'書籍載入失敗，請檢查網路後重試。',true);
+  if(booksLoaded)render();else{$('#cnt').textContent='';$('#grid').textContent='';}
+  toast('書籍讀取失敗：'+loadError);
+ }
+}
+$('#retryload').onclick=()=>load();
 async function save(items=books){
  if(!isAdmin){toast('只有管理者可以修改');return false}
  try{
@@ -136,6 +155,7 @@ const CATS=['文學小說','輕小說','漫畫','商業財經','心理勵志','�
 {const s=$('#f_cat'),o=document.createElement('option');o.value='';o.textContent='未分類';s.appendChild(o);opts(s,CATS)}
 function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h}
 function render(){
+ if(!booksLoaded){$('#grid').textContent='';$('#cnt').textContent=loadingBooks?'載入中…':'';return}
  const q=$('#q').value.trim().toLowerCase(),fc=$('#fc').value,fr=$('#fr').value,fo=$('#fo').value,so=$('#so').value;
  const cats=[...new Set(books.map(b=>b.cat).filter(Boolean))].sort();
  const fcs=$('#fc');fcs.length=1;opts(fcs,cats);fcs.value=cats.includes(fc)?fc:'';

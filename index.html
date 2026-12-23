@@ -148,7 +148,14 @@ async function save(items=books){
   toast('已同步至雲端');return true;
  }catch(e){toast('同步失敗：'+e.message);return false}
 }
-function toast(m){const t=$('#toast');t.textContent=m;t.className='s';setTimeout(()=>t.className='',4500)}
+let toastTimer;
+function toast(m){
+  clearTimeout(toastTimer);
+  const t=$('#toast');
+  t.textContent=m;
+  t.className='s';
+  toastTimer=setTimeout(()=>t.className='',4500);
+}
 function opts(sel,arr){arr.forEach(v=>{const o=document.createElement('option');o.textContent=v;sel.appendChild(o)})}
 opts($('#fo'),OWN);opts($('#f_rd'),RD);opts($('#f_own'),OWN);
 const CATS=['文學小說','輕小說','漫畫','商業財經','心理勵志','人文社科','歷史地理','藝術設計','展演手冊','生活風格','飲食料理','旅遊','醫學保健','親子教養','圖文繪本','青少年','自然科普','語言學習','電腦資訊','考試用書','宗教命理','雜誌 MOOK','其他'];

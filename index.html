@@ -17,6 +17,7 @@ button.p{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .row>*{flex:1;min-width:0}
 .row.f>button{flex:none}
+#loadstate{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 10px;color:var(--mu);font-size:13px;text-align:center}#loadstate[hidden]{display:none}#loadstate button{font-size:12px;padding:5px 10px}
 #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
 @media(min-width:560px){#grid{grid-template-columns:repeat(4,1fr)}}
 .bk{cursor:pointer;position:relative}
@@ -85,6 +86,7 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 </div>
 <div class="row f"><button class="p" id="add">＋ 新增書籍</button><button id="selb">選取匯出</button><button id="bk">備份</button><button id="rs">還原</button><input type="file" id="imp" accept=".json" hidden></div>
 <div style="display:flex;align-items:center;justify-content:space-between"><div id="cnt" style="font-size:12px;color:var(--mu)"></div><div style="display:flex;gap:4px"><button id="vg" style="padding:4px 10px">▦ 格狀</button><button id="vl" style="padding:4px 10px">☰ 清單</button></div></div>
+<div id="loadstate"><span id="loadmsg">正在載入書籍…</span><button id="retryload" hidden>重新載入</button></div>
 <div id="grid"></div>
 <div id="bar" hidden><span id="sc"></span><button id="all">全選</button><button class="p" id="xl">匯出 Excel</button><button id="cx">取消</button></div>
 <div id="sheet" hidden><div id="form">
@@ -109,8 +111,25 @@ a.es{display:inline-block;color:var(--ac);font-weight:600;margin-bottom:4px}
 <script>
 const OWN=['未購','已購實體書','已購電子書','圖書館借閱中','圖書館預約中','圖書館已還書','已出'],RD=['想讀','讀中','已讀','未讀'];
 const $=s=>document.querySelector(s);
-let books=[],sel=new Set(),selMode=false,cur=null,rating=0,cover='';
-async function load(){const {data,error}=await sb.from('books').select('*').order('added',{ascending:false});if(error){toast('讀取失敗：'+error.message);books=[]}else{books=data||[]}render()}
+let books=[],sel=new Set(),selMode=false,cur=null,rating=0,cover='',visibleBooks=[];
+let booksLoaded=false,loadingBooks=false,loadError='',loadRequest=0;
+function setLoadState(message,showRetry=false){const box=$('#loadstate');$('#loadmsg').textContent=message;$('#retryload').hidden=!showRetry;box.hidden=!message}
+async function load(){
+ const request=++loadRequest;loadingBooks=true;loadError='';setLoadState(booksLoaded?'正在更新書籍…':'正在載入書籍…');
+ try{
+  const {data,error}=await sb.from('books').select('*').order('added',{ascending:false});
+  if(request!==loadRequest)return;
+  if(error)throw error;
+  books=data||[];booksLoaded=true;loadingBooks=false;loadError='';setLoadState('');render();
+ }catch(error){
+  if(request!==loadRequest)return;
+  loadingBooks=false;loadError=error?.message||'未知錯誤';
+  setLoadState(booksLoaded?'更新失敗，暫時保留上次載入的書籍。':'書籍載入失敗，請檢查網路後重試。',true);
+  if(booksLoaded)render();else{$('#cnt').textContent='';$('#grid').textContent='';}
+  toast('書籍讀取失敗：'+loadError);
+ }
+}
+$('#retryload').onclick=()=>load();
 async function save(items=books){
  if(!isAdmin){toast('只有管理者可以修改');return false}
  try{
@@ -136,11 +155,13 @@ const CATS=['文學小說','輕小說','漫畫','商業財經','心理勵志','�
 {const s=$('#f_cat'),o=document.createElement('option');o.value='';o.textContent='未分類';s.appendChild(o);opts(s,CATS)}
 function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h}
 function render(){
+ if(!booksLoaded){$('#grid').textContent='';$('#cnt').textContent=loadingBooks?'載入中…':'';return}
  const q=$('#q').value.trim().toLowerCase(),fc=$('#fc').value,fr=$('#fr').value,fo=$('#fo').value,so=$('#so').value;
  const cats=[...new Set(books.map(b=>b.cat).filter(Boolean))].sort();
  const fcs=$('#fc');fcs.length=1;opts(fcs,cats);fcs.value=cats.includes(fc)?fc:'';
  
  let l=books.filter(b=>(!q||[b.title,b.author,b.cat].join(' ').toLowerCase().includes(q))&&(!fc||b.cat===fc)&&(!fr||b.rd===fr)&&(!fo||b.own===fo));
+ visibleBooks=l;
  const ri=x=>{const i=RD.indexOf(x);return i<0?99:i},oi=x=>{const i=OWN.indexOf(x);return i<0?99:i},ci=c=>c?(CATS.indexOf(c)<0?900:CATS.indexOf(c)):1000,nm=(a,b)=>a.title.localeCompare(b.title,'zh-Hant-u-co-zhuyin');
  l.sort(so==='a'?nm:so==='u'?(a,b)=>(Number(b.updated)||Number(b.added)||0)-(Number(a.updated)||Number(a.added)||0):so==='c'?(a,b)=>ci(a.cat)-ci(b.cat)||(ci(a.cat)===900?a.cat.localeCompare(b.cat,'zh-Hant'):0)||nm(a,b):so==='r'?(a,b)=>ri(a.rd)-ri(b.rd)||nm(a,b):so==='o'?(a,b)=>oi(a.own)-oi(b.own)||nm(a,b):(a,b)=>b.added-a.added);
  const g=$('#grid');g.textContent='';g.className=view==='l'?'list':'';
@@ -179,8 +200,10 @@ $('#detail').onclick=e=>{if(e.target===$('#detail'))$('#detail').hidden=true};
 function bar(){$('#sc').textContent='已選 '+sel.size+' 本';$('#bar').hidden=!selMode}
 function stars(){const s=$('#stars');s.textContent='';for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent='★';b.className=i<=rating?'on':'';b.onclick=()=>{rating=rating===i?0:i;stars()};s.appendChild(b)}}
 function locv(){}
+let deleteConfirmTimer=null,deleteConfirmId=null;
+function resetDeleteConfirm(){if(deleteConfirmTimer)clearTimeout(deleteConfirmTimer);deleteConfirmTimer=null;deleteConfirmId=null;const d=$('#del');d.dataset.s='';d.textContent='刪除'}
 function openForm(b){if(!isAdmin){toast('公開瀏覽模式：只有管理者可以編輯');return}
- cur=b;rating=b?b.rating||0:0;cover=b?b.cover||'':'';
+ resetDeleteConfirm();cur=b;rating=b?b.rating||0:0;cover=b?b.cover||'':'';
  $('#f_isbn').value=b?b.isbn||'':'';$('#f_title').value=b?b.title:'';$('#f_author').value=b?b.author||'':'';$('#f_pub').value=b?b.pub||'':'';
  {const s=$('#f_cat'),v=b?b.cat||'':'';if(v&&![...s.options].some(o=>o.value===v)){const o=document.createElement('option');o.textContent=v;s.appendChild(o)}s.value=v}$('#f_rd').value=b?b.rd:'想讀';$('#f_own').value=b?b.own:'未購';
  $('#f_loc').value=b?b.loc||'':'';$('#f_note').value=b?b.note||'':'';$('#f_img').value='';
@@ -193,26 +216,26 @@ $('#f_own').onchange=locv;
 $('#f_img').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,240/i.width),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cover=c.toDataURL('image/jpeg',.7);toast('封面已選好')};i.src=r.result};r.readAsDataURL(f)};
 $('#sv').onclick=async()=>{
  if(!isAdmin)return;const title=$('#f_title').value.trim();if(!title){toast('請輸入書名');return}
- const previous=cur?cur.cover||'':'';const o={title,isbn:$('#f_isbn').value.trim(),author:$('#f_author').value.trim(),pub:$('#f_pub').value.trim(),cat:$('#f_cat').value.trim(),rd:$('#f_rd').value,own:$('#f_own').value,loc:$('#f_loc').value.trim(),rating,note:$('#f_note').value.trim(),cover};
+ const original=cur?JSON.parse(JSON.stringify(cur)):null;const previous=original?original.cover||'':'';const o={title,isbn:$('#f_isbn').value.trim(),author:$('#f_author').value.trim(),pub:$('#f_pub').value.trim(),cat:$('#f_cat').value.trim(),rd:$('#f_rd').value,own:$('#f_own').value,loc:$('#f_loc').value.trim(),rating,note:$('#f_note').value.trim(),cover};
  let target;if(cur){Object.assign(cur,o);target=cur}else{target=Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),added:Date.now()},o);books.push(target)}
  $('#sv').disabled=true;const ok=await save([target]);$('#sv').disabled=false;
- if(ok){if(previous&&previous!==target.cover&&!previous.startsWith('data:')&&!previous.startsWith('http')){const {error}=await sb.storage.from('book-covers').remove([previous]);if(error)console.warn('舊封面刪除失敗',error.message)}$('#sheet').hidden=true;render()}else{if(!cur)books=books.filter(b=>b!==target);else Object.assign(cur,{cover:previous});render()}
+ if(ok){if(previous&&previous!==target.cover&&!previous.startsWith('data:')&&!previous.startsWith('http')){const {error}=await sb.storage.from('book-covers').remove([previous]);if(error)console.warn('舊封面刪除失敗',error.message)}resetDeleteConfirm();$('#sheet').hidden=true;render()}else{if(!cur){books=books.filter(b=>b!==target)}else{const uploaded=target.cover&&target.cover!==previous&&!target.cover.startsWith('data:')&&!target.cover.startsWith('http')?target.cover:null;Object.assign(cur,original);if(uploaded){const {error}=await sb.storage.from('book-covers').remove([uploaded]);if(error)console.warn('失敗封面清理失敗',error.message)}}render()}
 };
-$('#cl').onclick=()=>$('#sheet').hidden=true;
+$('#cl').onclick=()=>{resetDeleteConfirm();$('#sheet').hidden=true};
 let base='',dn=null;
 const snap=()=>JSON.stringify([$('#f_isbn').value,$('#f_title').value,$('#f_author').value,$('#f_pub').value,$('#f_cat').value,$('#f_rd').value,$('#f_own').value,$('#f_loc').value,$('#f_note').value,rating,cover.length]);
 $('#sheet').onpointerdown=e=>{dn=e.target};
-$('#sheet').onclick=e=>{if(e.target!==$('#sheet')||dn!==$('#sheet'))return;if(snap()===base)$('#sheet').hidden=true;else $('#ask').hidden=false};
+$('#sheet').onclick=e=>{if(e.target!==$('#sheet')||dn!==$('#sheet'))return;if(snap()===base){resetDeleteConfirm();$('#sheet').hidden=true}else $('#ask').hidden=false};
 $('#ay').onclick=()=>{$('#ask').hidden=true;$('#sv').click()};
-$('#an').onclick=()=>{$('#ask').hidden=true;$('#sheet').hidden=true};
+$('#an').onclick=()=>{$('#ask').hidden=true;resetDeleteConfirm();$('#sheet').hidden=true};
 $('#ac').onclick=()=>{$('#ask').hidden=true};
-$('#del').onclick=async function(){if(!isAdmin||!cur)return;if(this.dataset.s!=='1'){this.dataset.s='1';this.textContent='再按一次確認刪除';setTimeout(()=>{this.dataset.s='';this.textContent='刪除'},2500);return}
- const b=cur;this.disabled=true;try{const {error}=await sb.from('books').delete().eq('id',b.id);if(error)throw error;if(b.cover&&!b.cover.startsWith('data:')&&!b.cover.startsWith('http')){const {error:se}=await sb.storage.from('book-covers').remove([b.cover]);if(se)console.warn('封面刪除失敗',se.message)}books=books.filter(x=>x.id!==b.id);this.dataset.s='';this.textContent='刪除';$('#sheet').hidden=true;render();toast('已刪除')}catch(e){toast('刪除失敗：'+e.message)}finally{this.disabled=false}};
+$('#del').onclick=async function(){if(!isAdmin||!cur)return;const currentId=cur.id;if(this.dataset.s!=='1'||deleteConfirmId!==currentId){resetDeleteConfirm();deleteConfirmId=currentId;this.dataset.s='1';this.textContent='再按一次確認刪除';deleteConfirmTimer=setTimeout(()=>{if(deleteConfirmId===currentId)resetDeleteConfirm()},2500);return}
+ const b=cur;this.disabled=true;try{const {error}=await sb.from('books').delete().eq('id',b.id);if(error)throw error;if(b.cover&&!b.cover.startsWith('data:')&&!b.cover.startsWith('http')){const {error:se}=await sb.storage.from('book-covers').remove([b.cover]);if(se)console.warn('封面刪除失敗',se.message)}books=books.filter(x=>x.id!==b.id);resetDeleteConfirm();$('#sheet').hidden=true;render();toast('已刪除')}catch(e){toast('刪除失敗：'+e.message)}finally{this.disabled=false}};
 $('#add').onclick=()=>openForm(null);
 ['q','fc','fr','fo','so'].forEach(i=>$('#'+i).oninput=render);
 $('#selb').onclick=()=>{selMode=!selMode;sel.clear();$('#selb').textContent=selMode?'結束選取':'選取匯出';render();bar()};
 $('#cx').onclick=()=>$('#selb').click();
-$('#all').onclick=()=>{document.querySelectorAll('.bk').length;const q=$('#q').value.trim().toLowerCase();books.filter(b=>!q||[b.title,b.author,b.cat].join(' ').toLowerCase().includes(q)).forEach(b=>sel.add(b.id));render();bar()};
+$('#all').onclick=()=>{visibleBooks.forEach(b=>sel.add(b.id));render();bar()};
 async function saveFile(name,data){const blob=data instanceof Blob?data:new Blob([data]);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 $('#xl').onclick=()=>{
  const l=books.filter(b=>sel.has(b.id));if(!l.length){toast('請先點選要匯出的書');return}
@@ -224,7 +247,7 @@ $('#xl').onclick=()=>{
 };
 $('#bk').onclick=async()=>{try{const out=[];for(const b of books){const x={...b};if(b.cover&&!b.cover.startsWith('data:')){try{const url=b.cover.startsWith('http')?b.cover:sb.storage.from('book-covers').getPublicUrl(b.cover).data.publicUrl;const res=await fetch(url);if(!res.ok)throw new Error('封面讀取失敗');const blob=await res.blob();x.cover=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(blob)})}catch(e){console.warn('封面未能加入備份：',b.id,e)}}out.push(x)}saveFile('bookshelf-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(out)],{type:'application/json'}));toast('JSON 備份已下載')}catch(e){toast('備份失敗：'+e.message)}};
 $('#rs').onclick=()=>$('#imp').click();
-$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;const ids=new Set(books.map(b=>b.id));const added=[];a.forEach(b=>{if(b&&b.title&&b.id&&!ids.has(b.id)){books.push(b);added.push(b)}});const n=added.length;const ok=await save(added);if(ok){await load();toast('已還原，新增 '+n+' 本')}else toast('匯入未完成，請檢查權限或網路')}catch(x){toast('備份檔格式不正確')}};r.readAsText(f);e.target.value=''};
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;const ids=new Set(books.map(b=>b.id));const added=[];a.forEach(b=>{if(b&&b.title&&b.id&&!ids.has(b.id)){ids.add(b.id);added.push({...b})}});if(!added.length){toast('沒有可新增的書籍');return}const n=added.length;const ok=await save(added);if(ok){await load();toast('已還原，新增 '+n+' 本')}else toast('匯入未完成，請檢查權限或網路；可直接重試')}catch(x){toast('備份檔格式不正確')}};r.readAsText(f);e.target.value=''};
 $('#scb').onclick=async()=>{
  if(!('BarcodeDetector' in window)||!navigator.mediaDevices){toast('這個瀏覽器不支援掃描，請手動輸入 ISBN');return}
  let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){toast('無法開啟相機，請手動輸入 ISBN');return}
@@ -239,7 +262,7 @@ let shelfTitle='蓉讀';
 function showShelfTitle(value){shelfTitle=value||'蓉讀';if(!T.isContentEditable)T.textContent=shelfTitle;}
 T.textContent=shelfTitle;
 T.onclick=()=>{if(!isAdmin||T.isContentEditable)return;T.contentEditable='true';T.focus();getSelection().selectAllChildren(T)};
-T.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();T.blur()}};
+T.onkeydown=e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Enter'){e.preventDefault();T.blur()}};
 T.onblur=async()=>{
  T.contentEditable='false';
  if(!isAdmin){showShelfTitle(shelfTitle);return}
